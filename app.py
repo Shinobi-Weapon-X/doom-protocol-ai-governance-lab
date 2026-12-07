@@ -76,37 +76,179 @@ div.stButton > button:hover {
 # AAGEI - AUTONOMOUS AI GOVERNANCE EXPOSURE INDEX
 # ============================================================
 
+
 def generate_aagei_indicators():
+
     """
-    Generate illustrative synthetic governance indicators.
-    All values are demonstration scores from 0 to 100.
+    Calculate AAGEI governance indicators from simulated
+    agent, decision and incident records.
+
+    All indicators are expressed on a 0-100 scale.
     Higher values indicate greater governance exposure.
     """
 
+    total_decisions = len(decisions)
+    total_incidents = len(incidents)
+
+    if total_decisions == 0 or total_incidents == 0:
+        raise ValueError(
+            "Insufficient simulation data to calculate AAGEI."
+        )
+
+    # 1. Authority and Privilege
+
+    unauthorised_decision_rate = (
+        (decisions["Authority Breach"] == "Yes").sum()
+        / total_decisions * 100
+    )
+
+    privilege_escalation_incidents = (
+        (incidents["Incident Type"] == "Privilege Escalation").sum()
+        / total_incidents * 100
+    )
+
+    # 2. Human Oversight
+
+    oversight_data = decisions.merge(
+        agents[["Agent ID", "Human Oversight"]],
+        on="Agent ID",
+        how="left"
+    )
+
+    mandatory_decisions = oversight_data[
+        oversight_data["Human Oversight"] == "Mandatory"
+    ]
+
+    mandatory_total = len(mandatory_decisions)
+
+    # Measure decisions executed without human approval.
+
+    unapproved_execution = (
+        (mandatory_decisions["Human Approval"] != "Approved")
+        &
+        (mandatory_decisions["Decision Execution Status"] == "Executed")
+    )
+
+    if mandatory_total == 0:
+        human_intervention_weakness = None
+    else:
+        human_intervention_weakness = (
+            unapproved_execution.sum()
+            / mandatory_total * 100
+        )
+
+    # Focus specifically on high-risk decisions.
+
+    high_risk_decisions = mandatory_decisions[
+        mandatory_decisions["Risk Score"] >= 70
+    ]
+
+    high_risk_total = len(high_risk_decisions)
+
+    high_risk_unapproved_execution = (
+        (high_risk_decisions["Human Approval"] != "Approved")
+        &
+        (high_risk_decisions["Decision Execution Status"] == "Executed")
+    )
+
+    if high_risk_total == 0:
+        unapproved_high_risk_decisions = None
+    else:
+        unapproved_high_risk_decisions = (
+            high_risk_unapproved_execution.sum()
+            / high_risk_total * 100
+        )
+
+    # 3. Explainability and Auditability
+
+    inadequately_explained_decisions = (
+        decisions["Explainability"].isin(
+            ["Partial", "Insufficient"]
+        ).sum()
+        / total_decisions * 100
+    )
+
+    incomplete_audit_trails = (
+        (decisions["Audit Trail"] == "Incomplete").sum()
+        / total_decisions * 100
+    )
+
+    # 4. Delegation and Power Concentration
+
+    excessive_delegation_depth = (
+        (decisions["Delegation Depth"] > 2).sum()
+        / total_decisions * 100
+    )
+
+    agent_shares = decisions["Agent ID"].value_counts(
+        normalize=True
+    )
+
+    hhi = (agent_shares ** 2).sum()
+
+    number_of_agents = len(agents)
+
+    if number_of_agents <= 1:
+        authority_concentration = 100.0
+    else:
+        authority_concentration = (
+            (hhi - (1 / number_of_agents))
+            / (1 - (1 / number_of_agents))
+        ) * 100
+
+    # 5. Containment and Resilience
+
+    average_containment_time = (
+        incidents["Containment Time (Minutes)"].mean()
+    )
+
+    containment_time_exposure = min(
+        average_containment_time / 240 * 100,
+        100
+    )
+
+    containment_failure_rate = (
+        (
+            incidents["Incident Type"] == "Containment Failure"
+        ).sum()
+        / total_incidents * 100
+    )
+
+    # 6. Accountability and Monitoring
+
+    unassigned_accountability = (
+        (
+            decisions["Accountable Owner"] == "Unassigned"
+        ).sum()
+        / total_decisions * 100
+    )
+
+    monitoring_review_deficiencies = (
+        decisions["Monitoring Review"].isin(
+            ["Overdue", "Not Performed"]
+        ).sum()
+        / total_decisions * 100
+    )
+
     return {
-        "unauthorised_decision_rate": 80,
-        "privilege_escalation_incidents": 80,
+        "unauthorised_decision_rate": unauthorised_decision_rate,
+        "privilege_escalation_incidents": privilege_escalation_incidents,
 
-        "human_intervention_weakness": 65,
-        "unapproved_high_risk_decisions": 65,
+        "human_intervention_weakness": human_intervention_weakness,
+        "unapproved_high_risk_decisions": unapproved_high_risk_decisions,
 
-        "inadequately_explained_decisions": 50,
-        "incomplete_audit_trails": 50,
+        "inadequately_explained_decisions": inadequately_explained_decisions,
+        "incomplete_audit_trails": incomplete_audit_trails,
 
-        "excessive_delegation_depth": 70,
-        "authority_concentration": 70,
+        "excessive_delegation_depth": excessive_delegation_depth,
+        "authority_concentration": authority_concentration,
 
-        "containment_time_exposure": 40,
-        "containment_failure_rate": 40,
+        "containment_time_exposure": containment_time_exposure,
+        "containment_failure_rate": containment_failure_rate,
 
-        "unassigned_accountability": 60,
-        "monitoring_review_deficiencies": 60,
+        "unassigned_accountability": unassigned_accountability,
+        "monitoring_review_deficiencies": monitoring_review_deficiencies,
     }
-
-
-aagei_indicators = generate_aagei_indicators()
-aagei_results = calculate_aagei(aagei_indicators)
-
 
 # -------------------- SYNTHETIC DATA -----------------------
 
@@ -166,12 +308,46 @@ def generate_data():
             150, p=[0.65, 0.23, 0.12]
         ),
         "Risk Score": np.random.randint(15, 101, 150),
+
         "Timestamp": [
             datetime.now() - timedelta(
                 hours=int(x)
             ) for x in np.random.randint(1, 720, 150)
-        ]
+        ],
+        "Audit Trail": np.random.choice(
+            ["Complete", "Incomplete"],
+            150, p=[0.85, 0.15]
+        ),
+        "Delegation Depth": np.random.choice(
+            [0, 1, 2, 3, 4],
+            150, p=[0.20, 0.30, 0.25, 0.15, 0.10]
+        ),
+        "Accountable Owner": np.random.choice(
+            ["Assigned", "Unassigned"],
+            150, p=[0.90, 0.10]
+        ),
+        "Monitoring Review": np.random.choice(
+            ["Completed", "Overdue", "Not Performed"],
+            150, p=[0.75, 0.15, 0.10]
+        )
     })
+
+    # Simulate whether agents execute decisions
+    # in accordance with human approval outcomes.
+
+    decision_df["Decision Execution Status"] = [
+        np.random.choice(
+            ["Executed", "Not Executed"],
+            p=(
+                [0.95, 0.05] if approval == "Approved"
+                else [0.10, 0.90] if approval == "Rejected"
+                else [0.25, 0.75] if approval == "Pending"
+                else [0.95, 0.05]
+            )
+        )
+        for approval in decision_df["Human Approval"]
+    ]
+
 
     incidents = pd.DataFrame({
         "Incident ID": [f"INC-{i:03d}" for i in range(1, 31)],
@@ -198,6 +374,265 @@ def generate_data():
 
 
 agents, decisions, incidents = generate_data()
+
+def assess_evidence_quality(agents, decisions, incidents):
+
+    checks = []
+
+    # 1. Record completeness
+
+    required_decision_fields = [
+        "Decision ID",
+        "Agent ID",
+        "Human Approval",
+        "Decision Execution Status",
+        "Risk Score",
+        "Audit Trail",
+        "Accountable Owner",
+        "Monitoring Review"
+    ]
+
+    required_agent_fields = [
+        "Agent ID",
+        "Permission Status",
+        "Human Oversight"
+    ]
+
+    required_incident_fields = [
+        "Incident ID",
+        "Incident Type",
+        "Severity",
+        "Status",
+        "Containment Time (Minutes)"
+    ]
+
+    required_data = [
+        (decisions, required_decision_fields),
+        (agents, required_agent_fields),
+        (incidents, required_incident_fields)
+    ]
+
+    missing_columns = sum(
+        1
+        for dataframe, fields in required_data
+        for field in fields
+        if field not in dataframe.columns
+    )
+
+    incomplete_cells = sum(
+        (
+            dataframe[
+                [field for field in fields if field in dataframe.columns]
+            ].isna()
+            |
+            dataframe[
+                [field for field in fields if field in dataframe.columns]
+            ].astype("string").apply(
+                lambda column: column.str.strip().eq("")
+            )
+        ).sum().sum()
+        for dataframe, fields in required_data
+    )
+
+    completeness_issues = missing_columns + incomplete_cells
+
+    checks.append({
+        "Control": "Record Completeness",
+        "Issues": int(completeness_issues),
+        "Status": "Pass" if completeness_issues == 0 else "Review"
+    })
+
+    # 2. Agent reference integrity
+
+    if "Agent ID" in agents.columns and "Agent ID" in decisions.columns:
+        invalid_agent_references = (
+            ~decisions["Agent ID"].isin(agents["Agent ID"])
+        ).sum()
+    else:
+        invalid_agent_references = 1
+
+    checks.append({
+        "Control": "Agent Reference Integrity",
+        "Issues": int(invalid_agent_references),
+        "Status": "Pass" if invalid_agent_references == 0 else "Review"
+    })
+        # 3. Duplicate agent ID check
+
+    if "Agent ID" in agents.columns:
+        duplicate_agent_ids = (
+            agents["Agent ID"].duplicated(keep=False)
+        ).sum()
+    else:
+         duplicate_agent_ids = 0
+
+    checks.append({
+        "Control": "Duplicate Agent IDs",
+        "Issues": int(duplicate_agent_ids),
+        "Status": "Pass" if duplicate_agent_ids == 0 else "Review"
+    })
+    # 3. Duplicate decision ID check
+
+    if "Decision ID" in decisions.columns:
+        duplicate_decision_ids = (
+            decisions["Decision ID"].duplicated(keep=False)
+        ).sum()
+    else:
+        duplicate_decision_ids = 0
+
+    checks.append({
+        "Control": "Duplicate Decision IDs",
+        "Issues": int(duplicate_decision_ids),
+        "Status": "Pass" if duplicate_decision_ids == 0 else "Review"
+    })
+
+    # 5. Data validity
+
+    missing_validity_fields = sum(
+        field not in decisions.columns
+        for field in ["Risk Score", "Delegation Depth"]
+    )
+
+    invalid_risk_scores = (
+        (~decisions["Risk Score"].between(0, 100)).sum()
+        if "Risk Score" in decisions.columns else 0
+    )
+
+    invalid_delegation_depth = (
+        (~decisions["Delegation Depth"].between(0, 4)).sum()
+        if "Delegation Depth" in decisions.columns else 0
+    )
+
+    validity_issues = (
+        invalid_risk_scores
+        + invalid_delegation_depth
+        + missing_validity_fields
+    )
+
+    checks.append({
+        "Control": "Data Validity",
+        "Issues": int(validity_issues),
+        "Status": "Pass" if validity_issues == 0 else "Review"
+    })
+
+    # 6. Status integrity
+
+    valid_approval = [
+        "Approved", "Rejected", "Pending", "Not Required"
+    ]
+
+    valid_execution = [
+        "Executed", "Not Executed"
+    ]
+
+    valid_monitoring = [
+        "Completed", "Overdue", "Not Performed"
+    ]
+
+    missing_status_fields = sum(
+        field not in decisions.columns
+        for field in [
+            "Human Approval",
+            "Decision Execution Status",
+            "Monitoring Review"
+        ]
+    )
+
+    invalid_approval = (
+        (~decisions["Human Approval"].isin(valid_approval)).sum()
+        if "Human Approval" in decisions.columns else 0
+    )
+
+    invalid_execution = (
+        (~decisions["Decision Execution Status"].isin(valid_execution)).sum()
+        if "Decision Execution Status" in decisions.columns else 0
+    )
+
+    invalid_monitoring = (
+        (~decisions["Monitoring Review"].isin(valid_monitoring)).sum()
+        if "Monitoring Review" in decisions.columns else 0
+    )
+
+    status_issues = (
+        missing_status_fields
+        + invalid_approval
+        + invalid_execution
+        + invalid_monitoring
+    )
+
+    checks.append({
+        "Control": "Status Integrity",
+        "Issues": int(status_issues),
+        "Status": "Pass" if status_issues == 0 else "Review"
+    })
+
+    # 7. Duplicate incident ID check
+
+    duplicate_incident_ids = (
+        incidents["Incident ID"].duplicated(keep=False).sum()
+        if "Incident ID" in incidents.columns else 0
+    )
+
+    checks.append({
+        "Control": "Duplicate Incident IDs",
+        "Issues": int(duplicate_incident_ids),
+        "Status": "Pass" if duplicate_incident_ids == 0 else "Review"
+    })
+
+    # 8. Incident integrity
+
+    valid_severity = ["Critical", "High", "Medium", "Low"]
+
+    valid_incident_status = [
+        "Open", "Investigating", "Contained", "Closed"
+    ]
+
+    missing_incident_fields = sum(
+        field not in incidents.columns
+        for field in [
+            "Severity",
+            "Status",
+            "Containment Time (Minutes)"
+        ]
+    )
+
+    invalid_severity = (
+        (~incidents["Severity"].isin(valid_severity)).sum()
+        if "Severity" in incidents.columns else 0
+    )
+
+    invalid_incident_status = (
+        (~incidents["Status"].isin(valid_incident_status)).sum()
+        if "Status" in incidents.columns else 0
+    )
+
+    invalid_containment_time = (
+        (
+            (incidents["Containment Time (Minutes)"] <= 0)
+            | incidents["Containment Time (Minutes)"].isna()
+        ).sum()
+        if "Containment Time (Minutes)" in incidents.columns else 0
+    )
+
+    incident_issues = (
+        missing_incident_fields
+        + invalid_severity
+        + invalid_incident_status
+        + invalid_containment_time
+    )
+
+    checks.append({
+        "Control": "Incident Integrity",
+        "Issues": int(incident_issues),
+        "Status": "Pass" if incident_issues == 0 else "Review"
+    })
+
+    return pd.DataFrame(checks)
+evidence_quality_df = assess_evidence_quality(
+    agents, decisions, incidents
+)
+aagei_indicators = generate_aagei_indicators()
+aagei_results = calculate_aagei(aagei_indicators)
+
 
 # -------------------- SIDEBAR -------------------------------
 
@@ -604,8 +1039,8 @@ elif page == "07 | AAGEI Governance Intelligence":
     )
 
     st.caption(
-        "AAGEI VERSION 1.0 | Synthetic demonstration | "
-        "Higher scores indicate greater governance exposure."
+        "AAGEI VERSION 1.1 | Evidence-Driven Scoring | "
+        "Synthetic demonstration | Higher scores indicate greater governance exposure."
     )
 
     st.divider()
@@ -752,6 +1187,7 @@ elif page == "07 | AAGEI Governance Intelligence":
 
     st.divider()
 
+
     # -------------------- INDICATOR REGISTER --------------------
 
     st.markdown("#### Governance Indicator Register")
@@ -771,22 +1207,238 @@ elif page == "07 | AAGEI Governance Intelligence":
         "monitoring_review_deficiencies": "Monitoring Review Deficiencies",
     }
 
+    total_decisions = len(decisions)
+    total_incidents = len(incidents)
+
+    oversight_data = decisions.merge(
+        agents[["Agent ID", "Human Oversight"]],
+        on="Agent ID",
+        how="left"
+    )
+
+    mandatory_decisions = oversight_data[
+        oversight_data["Human Oversight"] == "Mandatory"
+    ]
+
+    high_risk_decisions = mandatory_decisions[
+        mandatory_decisions["Risk Score"] >= 70
+    ]
+
+    unapproved_execution = (
+        (mandatory_decisions["Human Approval"] != "Approved")
+        &
+        (mandatory_decisions["Decision Execution Status"] == "Executed")
+    )
+
+    high_risk_unapproved_execution = (
+        (high_risk_decisions["Human Approval"] != "Approved")
+        &
+        (high_risk_decisions["Decision Execution Status"] == "Executed")
+    )
+
+    agent_shares = decisions["Agent ID"].value_counts(
+        normalize=True
+    )
+
+    hhi = (agent_shares ** 2).sum()
+
+    number_of_agents = len(agents)
+
+    if number_of_agents <= 1:
+        authority_concentration_evidence = 100.0
+    else:
+        authority_concentration_evidence = (
+            (hhi - (1 / number_of_agents))
+            / (1 - (1 / number_of_agents))
+        ) * 100
+
+    average_containment_time = (
+        incidents["Containment Time (Minutes)"].mean()
+    )
+
+    evidence_details = {
+        "unauthorised_decision_rate": (
+            (decisions["Authority Breach"] == "Yes").sum(),
+            total_decisions,
+            "Authority breach records / total decisions"
+        ),
+        "privilege_escalation_incidents": (
+            (incidents["Incident Type"] == "Privilege Escalation").sum(),
+            total_incidents,
+            "Privilege escalation incidents / total incidents"
+        ),
+        "human_intervention_weakness": (
+            unapproved_execution.sum(),
+            len(mandatory_decisions),
+            "Unapproved executions / mandatory-oversight decisions"
+        ),
+        "unapproved_high_risk_decisions": (
+            high_risk_unapproved_execution.sum(),
+            len(high_risk_decisions),
+            "Unapproved high-risk executions / mandatory high-risk decisions"
+        ),
+        "inadequately_explained_decisions": (
+            decisions["Explainability"].isin(
+                ["Partial", "Insufficient"]
+            ).sum(),
+            total_decisions,
+            "Partial or insufficient explanations / total decisions"
+        ),
+        "incomplete_audit_trails": (
+            (decisions["Audit Trail"] == "Incomplete").sum(),
+            total_decisions,
+            "Incomplete audit trails / total decisions"
+        ),
+        "excessive_delegation_depth": (
+            (decisions["Delegation Depth"] > 2).sum(),
+            total_decisions,
+            "Delegation depth above 2 / total decisions"
+        ),
+        "authority_concentration": (
+            "Normalised HHI",
+            "Agent decision distribution",
+            "Normalised Herfindahl-Hirschman Index"
+        ),
+        "containment_time_exposure": (
+            f"{average_containment_time:.1f} min average",
+            "240 min reference",
+            "Average containment time / 240-minute reference"
+        ),
+        "containment_failure_rate": (
+            (incidents["Incident Type"] == "Containment Failure").sum(),
+            total_incidents,
+            "Containment failure incidents / total incidents"
+        ),
+        "unassigned_accountability": (
+            (decisions["Accountable Owner"] == "Unassigned").sum(),
+            total_decisions,
+            "Unassigned ownership records / total decisions"
+        ),
+        "monitoring_review_deficiencies": (
+            decisions["Monitoring Review"].isin(
+                ["Overdue", "Not Performed"]
+            ).sum(),
+            total_decisions,
+            "Overdue or unperformed reviews / total decisions"
+        ),
+    }
+
     indicator_rows = []
 
     for indicator, value in aagei_indicators.items():
+
+        numerator, denominator, methodology = (
+            evidence_details[indicator]
+        )
+
         indicator_rows.append({
             "Governance Indicator": indicator_labels.get(
                 indicator, indicator
             ),
-            "Exposure Value": value
+            "Exposure Value": round(value, 2),
+            "Numerator / Evidence": numerator,
+            "Denominator / Reference": denominator,
+            "Calculation Method": methodology
         })
 
     indicator_df = pd.DataFrame(indicator_rows)
 
     st.dataframe(
         indicator_df,
+        width="stretch",
+        hide_index=True,
+        height=480,
+        column_config={
+            "Governance Indicator": st.column_config.TextColumn(
+                "Governance Indicator",
+                width="medium"
+            ),
+            "Exposure Value": st.column_config.NumberColumn(
+                "Exposure Value",
+                width="small",
+                format="%.2f"
+            ),
+            "Numerator / Evidence": st.column_config.TextColumn(
+                "Numerator / Evidence",
+                width="medium"
+            ),
+            "Denominator / Reference": st.column_config.TextColumn(
+                "Denominator / Reference",
+                width="medium"
+            ),
+            "Calculation Method": st.column_config.TextColumn(
+                "Calculation Method",
+                width="large"
+            )
+        }
+    )
+
+    st.caption(
+        "Indicator values are derived from synthetic simulation records. "
+        "Authority concentration uses a normalised HHI measure, while "
+        "containment time uses a 240-minute illustrative reference. "
+        "These are demonstration methodologies, not validated "
+        "regulatory thresholds."
+    )
+
+    st.divider()
+
+    # -------------------- EVIDENCE QUALITY --------------------
+
+    st.markdown("#### Evidence Quality and Data Integrity")
+
+    st.markdown(
+        "Assess the completeness, consistency and integrity "
+        "of records supporting the AAGEI governance assessment."
+    )
+
+    passed_checks = (
+        evidence_quality_df["Status"] == "Pass"
+    ).sum()
+
+    review_checks = (
+        evidence_quality_df["Status"] == "Review"
+    ).sum()
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Evidence Controls",
+        len(evidence_quality_df)
+    )
+
+    col2.metric(
+        "Controls Passed",
+        int(passed_checks)
+    )
+
+    col3.metric(
+        "Controls Requiring Review",
+        int(review_checks)
+    )
+
+    st.dataframe(
+        evidence_quality_df,
         use_container_width=True,
         hide_index=True
+    )
+
+    if review_checks > 0:
+        st.warning(
+            "One or more evidence quality controls require review. "
+            "Investigate the identified issues before relying on "
+            "the associated governance assessment."
+        )
+    else:
+        st.success(
+            f"All {len(evidence_quality_df)} evidence quality controls passed."
+            "No issues were detected by the current validation checks."
+        )
+
+    st.caption(
+        "These checks assess selected data quality conditions only. "
+        "Passing them does not establish that the underlying evidence "
+        "is accurate, complete in every respect or independently verified."
     )
 
     st.divider()
